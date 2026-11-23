@@ -297,6 +297,24 @@ confirm() {
     fi
 }
 
+# Xray 26.4+ rejects a VLESS hop with no TLS, REALITY, or encryption
+# when the other side is a public address. vlessenc prints two pairs;
+# the last pair is ML-KEM-768.
+vless_plain() {
+    [ "$USE_SHADOWSOCKS" != true ] && [ "$USE_REALITY" != true ] && [ "$XHTTP_HTTP3" != true ] && [ "$TRANSPORT_PROTOCOL" != "hysteria" ]
+}
+
+make_vless_pair() {
+    local out
+    out=$(xray vlessenc 2>/dev/null) || true
+    VLESS_DECRYPTION=$(printf '%s\n' "$out" | sed -n 's/.*"decryption": "\([^"]*\)".*/\1/p' | tail -1)
+    VLESS_ENCRYPTION=$(printf '%s\n' "$out" | sed -n 's/.*"encryption": "\([^"]*\)".*/\1/p' | tail -1)
+    if [ -z "$VLESS_DECRYPTION" ] || [ -z "$VLESS_ENCRYPTION" ]; then
+        print_error "xray vlessenc failed. Plain VLESS needs this key pair on Xray 26.4+."
+        exit 1
+    fi
+}
+
 # Function to generate UUID
 generate_uuid() {
     if command -v uuidgen >/dev/null 2>&1; then
@@ -699,7 +717,7 @@ install_xray_offline() {
         XRAY_VERSION="$LATEST_VERSION"
         print_info "Using latest version: ${CYAN}${XRAY_VERSION}${NC}"
     else
-        XRAY_VERSION="v26.3.27"
+        XRAY_VERSION="v26.11.9"
         print_warning "Using fallback version: ${CYAN}${XRAY_VERSION}${NC}"
     fi
     
@@ -2038,6 +2056,14 @@ install_server_a() {
             SHORT_IDS=""
             SHORT_ID=""
         fi
+        if vless_plain; then
+            echo -e "${CYAN}${ARROW}${NC} VLESS encryption (from Server M): \c"
+            read VLESS_ENCRYPTION
+            if [ -z "$VLESS_ENCRYPTION" ]; then
+                print_error "VLESS encryption from Server M is required"
+                exit 1
+            fi
+        fi
     else
         # Generate keys only if using Reality (direct A→B)
         if [ "$USE_REALITY" = true ]; then
@@ -2196,6 +2222,18 @@ install_server_a() {
     if [ "$TRANSPORT_PROTOCOL" = "tcp" ] && [ "$USE_REALITY" = true ] && [ -n "$SEED" ]; then
         SEED_CONFIG=", \"seed\": \"$SEED\""
     fi
+
+    VLESS_ENC_FIELD="none"
+    if vless_plain; then
+        if [ "$TUNNEL_TOPOLOGY" != "middle" ]; then
+            make_vless_pair
+        fi
+        if [ -z "$VLESS_ENCRYPTION" ]; then
+            print_error "VLESS encryption is required for this hop"
+            exit 1
+        fi
+        VLESS_ENC_FIELD="$VLESS_ENCRYPTION"
+    fi
     
     if [ "$USE_SHADOWSOCKS" = true ]; then
         HOP_A_HEAD=$(cat <<HOPA
@@ -2221,7 +2259,7 @@ HOPA
             "address": "$SERVER_B_IP",
             "port": $TUNNEL_PORT,
             "users": [
-              { "id": "$UUID", "encryption": "none"$FLOW_CONFIG$SEED_CONFIG }
+              { "id": "$UUID", "encryption": "$VLESS_ENC_FIELD"$FLOW_CONFIG$SEED_CONFIG }
             ]
           }
         ]
@@ -2493,6 +2531,9 @@ EOF
     else
         print_warning "IMPORTANT: Save these details for Server B installation:"
         echo -e "${GRAY}${BOX_SIDE}${NC} ${WHITE}UUID:${NC} ${CYAN}${UUID}${NC}"
+        if vless_plain && [ -n "$VLESS_DECRYPTION" ]; then
+            echo -e "${GRAY}${BOX_SIDE}${NC} ${WHITE}VLESS decryption (for Server B):${NC} ${CYAN}${VLESS_DECRYPTION}${NC}"
+        fi
     fi
     echo -e "${GRAY}${BOX_SIDE}${NC} ${WHITE}Transport Protocol:${NC} ${CYAN}$(transport_label)${NC}"
     if [ "$TRANSPORT_PROTOCOL" = "ws" ] && [ -n "$WS_DOMAIN" ]; then
@@ -2911,6 +2952,15 @@ install_server_m() {
         print_error "UUID from Server B is required"
         exit 1
     fi
+    VLESS_ENC_DOWN=""
+    if vless_plain; then
+        echo -e "${CYAN}${ARROW}${NC} VLESS encryption from Server B (M→B): \c"
+        read VLESS_ENC_DOWN
+        if [ -z "$VLESS_ENC_DOWN" ]; then
+            print_error "VLESS encryption from Server B is required"
+            exit 1
+        fi
+    fi
 
     # Generate inbound credentials (A→M): new keys on M
     UUID=$(generate_uuid)
@@ -2968,6 +3018,14 @@ install_server_m() {
         [ -n "$SEED_B" ] && SEED_OUT=", \"seed\": \"$SEED_B\""
     fi
 
+    VLESS_DEC_FIELD="none"
+    VLESS_ENC_FIELD="none"
+    if vless_plain; then
+        make_vless_pair
+        VLESS_DEC_FIELD="$VLESS_DECRYPTION"
+        VLESS_ENC_FIELD="$VLESS_ENC_DOWN"
+    fi
+
     M_PUBLIC_KEY_IN="$PUBLIC_KEY"
     M_SHORT_ID_IN="$SHORT_ID"
     M_SERVER_NAME_IN="$SERVER_NAME"
@@ -3007,7 +3065,7 @@ HOPM
         "clients": [
           { "id": "$UUID"$FLOW_IN$SEED_IN }
         ],
-        "decryption": "none"
+        "decryption": "$VLESS_DEC_FIELD"
       },
 HOPM
 )
@@ -3019,7 +3077,7 @@ HOPM
             "address": "$SERVER_B_DEST_IP",
             "port": $TUNNEL_PORT_B,
             "users": [
-              { "id": "$UUID_B", "encryption": "none"$FLOW_OUT$SEED_OUT }
+              { "id": "$UUID_B", "encryption": "$VLESS_ENC_FIELD"$FLOW_OUT$SEED_OUT }
             ]
           }
         ]
@@ -3131,6 +3189,9 @@ EOF
     echo -e "${GRAY}${BOX_SIDE}${NC} ${WHITE}Server M IP:${NC} ${CYAN}$(curl -s ifconfig.me 2>/dev/null || hostname -I | awk '{print $1}')${NC}"
     echo -e "${GRAY}${BOX_SIDE}${NC} ${WHITE}M tunnel port:${NC} ${CYAN}${TUNNEL_PORT}${NC}"
     echo -e "${GRAY}${BOX_SIDE}${NC} ${WHITE}UUID:${NC} ${CYAN}${UUID}${NC}"
+    if vless_plain && [ -n "$VLESS_ENCRYPTION" ]; then
+        echo -e "${GRAY}${BOX_SIDE}${NC} ${WHITE}VLESS encryption (for Server A):${NC} ${CYAN}${VLESS_ENCRYPTION}${NC}"
+    fi
     echo -e "${GRAY}${BOX_SIDE}${NC} ${WHITE}Transport:${NC} ${CYAN}${TRANSPORT_PROTOCOL}${NC}"
     if [ "$USE_REALITY" = true ]; then
         echo -e "${GRAY}${BOX_SIDE}${NC} ${WHITE}Public Key:${NC} ${CYAN}${M_PUBLIC_KEY_IN}${NC}"
@@ -3212,6 +3273,16 @@ install_server_b() {
             SERVER_B_SHORT_IDS=""
             SERVER_NAME=""
             SEED=""
+        fi
+    fi
+
+    if [ "$TUNNEL_TOPOLOGY" != "middle" ] && vless_plain; then
+        echo -e "\n${CYAN}${ARROW}${NC} VLESS decryption from Server A: \c"
+        echo -e "${DIM}The decryption line from Server A. Required when this hop has no TLS or REALITY.${NC}"
+        read VLESS_DECRYPTION
+        if [ -z "$VLESS_DECRYPTION" ]; then
+            print_error "VLESS decryption from Server A is required"
+            exit 1
         fi
     fi
     
@@ -3615,6 +3686,18 @@ install_server_b() {
     if [ "$TRANSPORT_PROTOCOL" = "tcp" ] && [ "$USE_REALITY" = true ] && [ -n "$SERVER_B_SEED" ]; then
         SEED_CONFIG=", \"seed\": \"$SERVER_B_SEED\""
     fi
+
+    VLESS_DEC_FIELD="none"
+    if vless_plain; then
+        if [ "$TUNNEL_TOPOLOGY" = "middle" ]; then
+            make_vless_pair
+        fi
+        if [ -z "$VLESS_DECRYPTION" ]; then
+            print_error "VLESS decryption is required for this hop"
+            exit 1
+        fi
+        VLESS_DEC_FIELD="$VLESS_DECRYPTION"
+    fi
     
     # Generate Server B configuration with port-preserving routing
     TEMP_CONFIG=$(mktemp)
@@ -3636,7 +3719,7 @@ HOPB
         "clients": [
           { "id": "UUID_PLACEHOLDER"$FLOW_CONFIG$SEED_CONFIG }
         ],
-        "decryption": "none"
+        "decryption": "$VLESS_DEC_FIELD"
       },
 HOPB
 )
@@ -3675,7 +3758,7 @@ BASEEOF
             echo "," >> "$TEMP_CONFIG"
         fi
         cat >> "$TEMP_CONFIG" << OUTBOUNDEOF
-    { "tag": "to-port-$port", "protocol": "freedom", "settings": { "redirect": "127.0.0.1:$port" } }
+    { "tag": "to-port-$port", "protocol": "freedom", "settings": { "redirect": "127.0.0.1:$port", "finalRules": [ { "action": "allow", "ip": ["127.0.0.1/32"], "port": "$port" } ] } }
 OUTBOUNDEOF
     done
     echo "," >> "$TEMP_CONFIG"
@@ -3941,6 +4024,9 @@ EOF
         echo
         print_warning "Save for Server M (M→B leg):"
         echo -e "${GRAY}${BOX_SIDE}${NC} ${WHITE}UUID:${NC} ${CYAN}${UUID}${NC}"
+        if vless_plain && [ -n "$VLESS_ENCRYPTION" ]; then
+            echo -e "${GRAY}${BOX_SIDE}${NC} ${WHITE}VLESS encryption (for Server M):${NC} ${CYAN}${VLESS_ENCRYPTION}${NC}"
+        fi
         echo -e "${GRAY}${BOX_SIDE}${NC} ${WHITE}Tunnel Port:${NC} ${CYAN}${TUNNEL_PORT}${NC}"
         if [ "$USE_REALITY" = true ]; then
             echo -e "${GRAY}${BOX_SIDE}${NC} ${WHITE}Public Key:${NC} ${CYAN}${PUBLIC_KEY}${NC}"
