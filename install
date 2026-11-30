@@ -138,8 +138,9 @@ install_rtt() {
     read rtt_mode
     rtt_mode="${rtt_mode:-1}"
 
-    local args unit rtt_add p
+    local args unit rtt_add p rtt_control rtt_list
     rtt_add=""
+    rtt_control=""
     if [ "$rtt_side" = "2" ]; then
         echo -e "${CYAN}${ARROW}${NC} Iran IP: \c"
         read rtt_iran_ip
@@ -148,53 +149,64 @@ install_rtt() {
             echo -e "${CYAN}${ARROW}${NC} Iran IP: \c"
             read rtt_iran_ip
         done
-        echo -e "${DIM}One port inside the Iran listen range. All client ports arrive through this one.${NC}"
-        echo -e "${CYAN}${ARROW}${NC} Iran control port ${DIM}[443]${NC}: \c"
-        read rtt_iran_port
-        rtt_iran_port="${rtt_iran_port:-443}"
         if [ "$rtt_mode" = "2" ]; then
+            echo -e "${DIM}Use the Iran control port printed at the end of the Iran install. It is the lowest port in that list.${NC}"
+            echo -e "${CYAN}${ARROW}${NC} Iran control port ${DIM}[2053]${NC}: \c"
+            read rtt_iran_port
+            rtt_iran_port="${rtt_iran_port:-2053}"
             rtt_to_port="multiport"
         else
+            echo -e "${DIM}The listen port printed as Iran control port on the Iran server.${NC}"
+            echo -e "${CYAN}${ARROW}${NC} Iran control port ${DIM}[443]${NC}: \c"
+            read rtt_iran_port
+            rtt_iran_port="${rtt_iran_port:-443}"
             echo -e "${CYAN}${ARROW}${NC} Local forward port ${DIM}[8080]${NC}: \c"
             read rtt_to_port
             rtt_to_port="${rtt_to_port:-8080}"
         fi
+        rtt_control="$rtt_iran_port"
         args="--kharej --iran-ip:${rtt_iran_ip} --iran-port:${rtt_iran_port} --toip:127.0.0.1 --toport:${rtt_to_port} --sni:${rtt_sni} --password:${rtt_password} --terminate:24 --connection-age:4800 --keep-ufw"
         unit="rtt-kharej"
     else
         if [ "$rtt_mode" = "2" ]; then
+            echo -e "${DIM}Ports that are already listening on Kharej. Example: 2053,8080,8443${NC}"
+            echo -e "${DIM}Only these ports are opened. A client on Iran:8080 arrives at Kharej 127.0.0.1:8080.${NC}"
             while true; do
-                echo -e "${DIM}Leave out your SSH port. A connection to Iran:8443 is delivered to Kharej 127.0.0.1:8443.${NC}"
-                echo -e "${CYAN}${ARROW}${NC} Listen range ${DIM}[443-2053]${NC}: \c"
-                read rtt_lport
-                rtt_lport="${rtt_lport:-443-2053}"
-                if [[ "$rtt_lport" =~ ^([0-9]+)-([0-9]+)$ ]] && [ "${BASH_REMATCH[1]}" -ge 23 ] && [ "${BASH_REMATCH[2]}" -le 65535 ] && [ "${BASH_REMATCH[1]}" -lt "${BASH_REMATCH[2]}" ]; then
-                    break
-                fi
-                print_error "Use a range from 23 to 65535, such as 443-2053."
-            done
-            echo -e "${CYAN}${ARROW}${NC} Extra ports outside that range, comma-separated ${DIM}[none]${NC}: \c"
-            read rtt_extra
-            if [ -n "$rtt_extra" ]; then
-                IFS=',' read -ra rtt_extra_ports <<< "$rtt_extra"
-                for p in "${rtt_extra_ports[@]}"; do
-                    p="$(echo "$p" | xargs)"
-                    [ -z "$p" ] && continue
-                    if validate_port "$p" && [ "$p" -ne 22 ]; then
-                        rtt_add="$rtt_add --add-port:${p}"
+                echo -e "${CYAN}${ARROW}${NC} Kharej ports, comma-separated ${DIM}[2053,8080,8443]${NC}: \c"
+                read rtt_list
+                rtt_list="${rtt_list:-2053,8080,8443}"
+                rtt_list="$(printf '%s\n' "$rtt_list" | tr ',' '\n' | tr -d ' ' | grep -E '^[0-9]+$' | sort -n | uniq | awk 'NR>1{printf ","} {printf "%s",$0}')"
+                rtt_lport=""
+                rtt_add=""
+                rtt_bad=""
+                IFS=',' read -ra rtt_port_arr <<< "$rtt_list"
+                for p in "${rtt_port_arr[@]}"; do
+                    if [ -n "$p" ] && [ "$p" -ge 23 ] && [ "$p" -le 65535 ]; then
+                        if [ -z "$rtt_lport" ]; then
+                            rtt_lport="$p"
+                        else
+                            rtt_add="$rtt_add --add-port:${p}"
+                        fi
                     else
-                        print_error "Skipping $p"
+                        rtt_bad=1
                     fi
                 done
-            fi
-            if ! command -v iptables >/dev/null 2>&1; then
-                print_info "Installing iptables (multiport on Iran needs it to collect the extra ports)"
-                apt-get update -y && apt-get install -y iptables
+                if [ -n "$rtt_lport" ] && [ -n "$rtt_add" ] && [ -z "$rtt_bad" ]; then
+                    break
+                fi
+                print_error "Enter at least two ports from 23 to 65535, such as 2053,8080,8443."
+            done
+            rtt_control="$rtt_lport"
+            if ! command -v iptables >/dev/null 2>&1 || ! command -v ip6tables >/dev/null 2>&1 || ! command -v lsof >/dev/null 2>&1; then
+                print_info "Installing iptables and lsof (multiport on Iran needs them)"
+                apt-get update -y
+                apt-get install -y iptables lsof
             fi
         else
             echo -e "${CYAN}${ARROW}${NC} Listen port ${DIM}[443]${NC}: \c"
             read rtt_lport
             rtt_lport="${rtt_lport:-443}"
+            rtt_control="$rtt_lport"
         fi
         args="--iran --lport:${rtt_lport}${rtt_add} --sni:${rtt_sni} --password:${rtt_password} --terminate:24 --connection-age:4800 --keep-ufw"
         unit="rtt-iran"
@@ -234,10 +246,12 @@ EOF
     print_section "Reverse TLS Tunnel"
     print_config_item "SNI" "$rtt_sni"
     print_config_item "Password" "$rtt_password"
+    print_config_item "Iran control port" "$rtt_control"
     print_config_item "Saved" "/etc/rtt/rtt.env"
+    print_warning "Iran control port is ${rtt_control}. Enter this same number on the other server."
     print_info "Use this same SNI and password on the other server."
-    if [ "$rtt_mode" = "2" ]; then
-        print_info "Multiport: choose 2 on both servers. Iran listens on the range. Kharej uses toport multiport."
+    if [ "$rtt_mode" = "2" ] && [ "$rtt_side" != "2" ]; then
+        print_info "Kharej ports: ${rtt_list}. Choose multiport there and set Iran control port to ${rtt_control}."
     fi
     print_info "connection-age is 4800. The firewall is left enabled."
     exit 0
