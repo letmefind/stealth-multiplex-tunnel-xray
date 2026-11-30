@@ -2286,14 +2286,10 @@ install_server_a() {
         HOP_A_HEAD=$(cat <<HOPA
       "protocol": "shadowsocks",
       "settings": {
-        "servers": [
-          {
-            "address": "$SERVER_B_IP",
-            "port": $TUNNEL_PORT,
-            "method": "2022-blake3-aes-256-gcm",
-            "password": "$SS_TUNNEL_PASSWORD"
-          }
-        ]
+        "address": "$SERVER_B_IP",
+        "port": $TUNNEL_PORT,
+        "method": "2022-blake3-aes-256-gcm",
+        "password": "$SS_TUNNEL_PASSWORD"
       },
 HOPA
 )
@@ -2301,15 +2297,10 @@ HOPA
         HOP_A_HEAD=$(cat <<HOPA
       "protocol": "vless",
       "settings": {
-        "vnext": [
-          {
-            "address": "$SERVER_B_IP",
-            "port": $TUNNEL_PORT,
-            "users": [
-              { "id": "$UUID", "encryption": "$VLESS_ENC_FIELD"$FLOW_CONFIG$SEED_CONFIG }
-            ]
-          }
-        ]
+        "address": "$SERVER_B_IP",
+        "port": $TUNNEL_PORT,
+        "id": "$UUID",
+        "encryption": "$VLESS_ENC_FIELD"$FLOW_CONFIG$SEED_CONFIG
       },
 HOPA
 )
@@ -3094,14 +3085,10 @@ HOPM
         HOP_M_OUT=$(cat <<HOPM
       "protocol": "shadowsocks",
       "settings": {
-        "servers": [
-          {
-            "address": "$SERVER_B_DEST_IP",
-            "port": $TUNNEL_PORT_B,
-            "method": "2022-blake3-aes-256-gcm",
-            "password": "$SS_PASS_DOWN"
-          }
-        ]
+        "address": "$SERVER_B_DEST_IP",
+        "port": $TUNNEL_PORT_B,
+        "method": "2022-blake3-aes-256-gcm",
+        "password": "$SS_PASS_DOWN"
       },
 HOPM
 )
@@ -3119,15 +3106,10 @@ HOPM
         HOP_M_OUT=$(cat <<HOPM
       "protocol": "vless",
       "settings": {
-        "vnext": [
-          {
-            "address": "$SERVER_B_DEST_IP",
-            "port": $TUNNEL_PORT_B,
-            "users": [
-              { "id": "$UUID_B", "encryption": "$VLESS_ENC_FIELD"$FLOW_OUT$SEED_OUT }
-            ]
-          }
-        ]
+        "address": "$SERVER_B_DEST_IP",
+        "port": $TUNNEL_PORT_B,
+        "id": "$UUID_B",
+        "encryption": "$VLESS_ENC_FIELD"$FLOW_OUT$SEED_OUT
       },
 HOPM
 )

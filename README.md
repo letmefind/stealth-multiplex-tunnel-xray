@@ -116,7 +116,7 @@ sudo bash scripts/apply_bbr_tcp_optimization.sh
 - Open firewall ports you select during setup
 - For XHTTP/Reality with a domain: DNS pointing to the correct server
 
-The installer targets current Xray (26.11.9). Two core changes are written into the config so an updated binary still accepts the tunnel: port forwards to `127.0.0.1` include a freedom `finalRules` allow, and a VLESS hop with no TLS or REALITY (plain TCP, XHTTP, WebSocket, gRPC, KCP) gets an ML-KEM encryption pair from `xray vlessenc`. Paste the decryption or encryption line the installer prints onto the next server. Reality, Hysteria 2, XHTTP/3, and Shadowsocks hops stay as they are.
+The installer targets current Xray (26.11.9). Hop outbounds use the flat `settings` fields (`address`, `port`, `id` or `method`), which 26.11.9 accepts and the next release requires. Two core changes are written into the config so an updated binary still accepts the tunnel: port forwards to `127.0.0.1` include a freedom `finalRules` allow, and a VLESS hop with no TLS or REALITY (plain TCP, XHTTP, WebSocket, gRPC, KCP) gets an ML-KEM encryption pair from `xray vlessenc`. Paste the decryption or encryption line the installer prints onto the next server. Reality, Hysteria 2, XHTTP/3, and Shadowsocks hops stay as they are.
 
 ## Troubleshooting
 

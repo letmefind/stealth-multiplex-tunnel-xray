@@ -72,7 +72,7 @@ sudo bash install xray a
 - سرویس‌ها: `xray-a`, `xray-b`, `xray-m`
 - لاگ: `/var/log/xray/`
 
-نصب‌کننده با Xray فعلی (26.11.9) سازگار است. فوروارد به `127.0.0.1` با قانون `finalRules` آزاد می‌شود، و hop بدون TLS یا REALITY (TCP خام، XHTTP، WebSocket، gRPC، KCP) کلید رمزنگاری VLESS می‌گیرد. خط decryption یا encryption که چاپ می‌شود را روی سرور بعدی وارد کنید. Reality، Hysteria 2، XHTTP/3 و Shadowsocks مثل قبل می‌مانند.
+نصب‌کننده با Xray فعلی (26.11.9) سازگار است. خروجی hop به شکل تخت (`address`، `port`، `id` یا `method`) نوشته می‌شود، که همین نسخه می‌پذیرد و نسخه بعد لازم دارد. فوروارد به `127.0.0.1` با قانون `finalRules` آزاد می‌شود، و hop بدون TLS یا REALITY (TCP خام، XHTTP، WebSocket، gRPC، KCP) کلید رمزنگاری VLESS می‌گیرد. خط decryption یا encryption که چاپ می‌شود را روی سرور بعدی وارد کنید. Reality، Hysteria 2، XHTTP/3 و Shadowsocks مثل قبل می‌مانند.
 
 ## اسکریپت‌های کمکی
 
