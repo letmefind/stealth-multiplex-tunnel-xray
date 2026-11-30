@@ -225,6 +225,14 @@ password=$rtt_password
 args=$args
 EOF
     chmod 600 /etc/rtt/rtt.env
+    install -d -m 755 /usr/local/libexec
+    cat > /usr/local/libexec/rtt-start << 'EOF'
+#!/bin/bash
+set -euo pipefail
+source /etc/rtt/rtt.env
+exec /usr/local/bin/RTT $args
+EOF
+    chmod 755 /usr/local/libexec/rtt-start
     cat > "/etc/systemd/system/${unit}.service" << EOF
 [Unit]
 Description=Reverse TLS Tunnel ($unit)
@@ -232,7 +240,7 @@ After=network-online.target
 Wants=network-online.target
 
 [Service]
-ExecStart=/usr/local/bin/RTT $args
+ExecStart=/usr/local/libexec/rtt-start
 Restart=always
 RestartSec=3
 LimitNOFILE=1048576
@@ -2245,7 +2253,7 @@ install_server_a() {
     # Set proper permissions for log directory
     # Allow xray service to write logs
     chown -R root:root /var/log/xray
-    chmod -R 755 /var/log/xray
+    chmod 700 /var/log/xray
     
     # Generate Server A configuration - build JSON directly without placeholders
     TEMP_CONFIG_A=$(mktemp)
@@ -2509,7 +2517,7 @@ EOF
     
     # Set permissions
     chown root:root /etc/xray/a.json
-    chmod 644 /etc/xray/a.json
+    chmod 600 /etc/xray/a.json
     print_success "Configuration file created: /etc/xray/a.json"
     print_section_end
     
@@ -3074,7 +3082,7 @@ install_server_m() {
 
     mkdir -p /etc/xray /var/log/xray
     chown -R root:root /var/log/xray
-    chmod -R 755 /var/log/xray
+    chmod 700 /var/log/xray
 
     FLOW_IN=""
     SEED_IN=""
@@ -3198,7 +3206,7 @@ MEOF2
 MEOF3
     mv "$TEMP_M" /etc/xray/m.json
     chown root:root /etc/xray/m.json
-    chmod 644 /etc/xray/m.json
+    chmod 600 /etc/xray/m.json
     rm -f "$STREAM_IN" "$STREAM_OUT"
 
     cat > /etc/systemd/system/xray-m.service << 'EOF'
@@ -3732,7 +3740,7 @@ install_server_b() {
     # Set proper permissions for log directory
     # Allow xray service (running as root) to write logs
     chown -R root:root /var/log/xray
-    chmod -R 755 /var/log/xray
+    chmod 700 /var/log/xray
     
     # Determine if flow is needed (only for TCP + Reality, not TCP Raw)
     # Flow must be set BEFORE building the config file
@@ -3996,7 +4004,7 @@ EOF
     
     # Set permissions
     chown root:root /etc/xray/b.json
-    chmod 644 /etc/xray/b.json
+    chmod 600 /etc/xray/b.json
     print_success "Configuration file created: /etc/xray/b.json"
     print_section_end
     

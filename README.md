@@ -1,137 +1,112 @@
-# Stealth Multiplex Tunnel (Xray)
+# Stealth Multiplex Tunnel
 
-Interactive installer for a **VLESS** tunnel built on [Xray-core](https://github.com/XTLS/Xray-core). It configures multi-port forwarding on **Server A** (entry) and a matching inbound on **Server B** (destination), with optional **Server M** relay for **A → M → B** topology.
+One installer for the path from an entry server to an exit server. Clients connect to the entry. The exit delivers each port to a local service on `127.0.0.1` (a panel such as XMPlus, or anything else already listening there).
 
-## Quick start
+Three tools, one menu:
 
-On each server (as root):
+| Choice | Tool | Use it when |
+|--------|------|-------------|
+| **1** | [Xray-core](https://github.com/XTLS/Xray-core) | You want a modern encrypted hop: Reality, XHTTP, Hysteria 2, Shadowsocks 2022, and others |
+| **2** | [Easy-paqet](https://github.com/letmefind/Easy-paqet) | You want the Paqet tunnel. The menu downloads and runs that installer |
+| **3** | [ReverseTlsTunnel](https://github.com/radkesvat/ReverseTlsTunnel) V7.1 | The exit cannot be reached directly. Iran listens, Kharej dials Iran, and each client port opens on Kharej |
+
+## Install
+
+On each Linux server, as root:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/letmefind/stealth-multiplex-tunnel-xray/main/server.sh -o server.sh
-chmod +x server.sh
+curl -fsSL -H "Cache-Control: no-cache" "https://raw.githubusercontent.com/letmefind/stealth-multiplex-tunnel-xray/main/server.sh?$(date +%s)" -o server.sh
 sudo bash server.sh
 ```
 
-`server.sh` downloads the latest `install` from GitHub and runs it (avoids broken local copies).
+`server.sh` always fetches the current `install` script. An old copy of `server.sh` on the server can still be stale, so download it again before a new setup.
 
-The first menu can also start [Easy-paqet](https://github.com/letmefind/Easy-paqet) (choice **2**, or `sudo bash install paqet`). That downloads `paqet.sh` from Easy-paqet and runs it. Paqet stays in its own repo.
+## Xray tunnel
 
-Choice **3** (`sudo bash install rtt`) installs [ReverseTlsTunnel](https://github.com/radkesvat/ReverseTlsTunnel) V7.1. Iran listens and Kharej dials Iran, forwarding to `127.0.0.1`. Both sides share the SNI and password. One port, or multiport: enter the Kharej service ports (for example `2053,8080,8443`). Iran listens on only those ports. The lowest one is the Iran control port, printed at the end of the Iran install, and Kharej must dial that same port with `--toport:multiport`. A client on Iran `8080` arrives at Kharej `127.0.0.1:8080`. The service restarts on failure, sets `--connection-age:4800`, and does not disable the firewall.
+**Direct.** Install **Server B** (exit) first, then **Server A** (entry). A connects to B. B forwards each client port to `127.0.0.1` on that same port.
 
-Or clone and run:
+**Middle.** Install **B**, then **M**, then **A**. Traffic goes A → M → B. The A→M link and the M→B link each get their own UUID. On A, paste the values printed by M.
+
+At the end of each install the summary prints the address the next step needs:
+
+- Server B prints **Server B IP** for A (or for M)
+- Server M prints **Server M IP** for A
+- Server A prints **Server A IP** for your clients
+
+Copy that summary to the next server. Keep it off public chats, tickets, and screenshots.
+
+Pick the same transport on every hop:
+
+| # | Transport |
+|---|-----------|
+| 1 | XHTTP + Reality |
+| 2 | XHTTP |
+| 3 | TCP |
+| 4 | TCP + Reality |
+| 5 | WebSocket |
+| 6 | gRPC |
+| 7 | KCP (UDP, tunnel port 2053) |
+| 8 | Hysteria 2 |
+| 9 | XHTTP/3 (needs a domain) |
+| 10–15 | Shadowsocks 2022 over TCP, TLS, XHTTP, WebSocket, gRPC, or KCP |
+
+Reality, Hysteria 2, XHTTP/3, and Shadowsocks carry their own protection. A plain VLESS hop (TCP, XHTTP, WebSocket, gRPC, KCP) gets an encryption line from `xray vlessenc`. Paste the printed decryption or encryption value on the next server.
+
+The installer uses current Xray (26.11.9). Port forwards include a freedom allow for `127.0.0.1`, which that release requires.
 
 ```bash
-sudo bash install
+sudo bash install xray b
+sudo bash install xray middle b
+sudo bash install xray m
+sudo bash install xray a
 ```
 
-Non-interactive examples:
+## Reverse TLS Tunnel
 
-```bash
-sudo bash install xray b              # Server B, direct topology
-sudo bash install xray middle b      # Server B for A→M→B
-sudo bash install xray m              # Server M (middle relay)
-sudo bash install xray a              # Server A
-sudo bash install --help
-```
+Install Iran first, then Kharej. Both sides use the same SNI and password. Iran prints:
 
-## Topology
+- **Iran server IP** — enter this on Kharej
+- **Iran control port** — the port Kharej dials
 
-| Mode | Path | Install order |
-|------|------|----------------|
-| **Direct** (default) | A → B | B, then A |
-| **Middle relay** | A → M → B | B → M → A |
+**One port.** Iran listens on one port. Kharej forwards that tunnel to a single local port.
 
-Use the same transport and protocol settings on every hop. Server M only relays; it does not terminate user traffic like B.
+**Multiport.** Enter the ports already listening on Kharej, for example `2053,8080,8443`. Iran opens only those ports. The lowest one is the control port. A client that connects to Iran `8080` arrives at Kharej `127.0.0.1:8080`. Choose multiport on both sides.
 
-**UUIDs (two separate legs — they must not be the same):**
+The service restarts on failure, refreshes connections every 4800 seconds, and leaves the firewall enabled. SSH port 22 is not part of the listen set.
 
-| Leg | Who generates | Must match on |
-|-----|----------------|---------------|
-| **M → B** | Server B at install | M outbound `UUID_B` = B inbound `UUID` |
-| **A → M** | Server M at install | A outbound `UUID` = M inbound `UUID` |
+## After install
 
-During **Server A** setup (middle), enter the **A→M** UUID and Reality public key from **Server M** output — do not use B’s M→B UUID.
+| Path | Mode |
+|------|------|
+| `/etc/xray/a.json`, `b.json`, `m.json` | `600`, root |
+| `/etc/rtt/rtt.env` | `600`, root. Holds the RTT password and Iran IP |
+| `/var/log/xray/` | `700`, root |
+| Services | `xray-a`, `xray-b`, `xray-m`, `rtt-iran`, `rtt-kharej` |
 
-## Transports
+The RTT password is not written into the systemd unit. While the process is running it is still visible to root in the process list, because the RTT program takes it as an argument.
 
-During install on A and B, choose one protocol (must match on both sides):
-
-| # | Transport | Notes |
-|---|-----------|--------|
-| 1 | XHTTP (SplitHTTP) + Reality | Recommended for stealth |
-| 2 | XHTTP (SplitHTTP) | Plain HTTP transport, CDN-friendly |
-| 3 | TCP (raw) | Simple TCP |
-| 4 | TCP + Reality | TCP with Reality |
-| 5 | WebSocket | Needs domain/path as prompted |
-| 6 | gRPC | Needs service name |
-| 7 | KCP (mKCP) | UDP; defaults: MTU 1350, TTI 20 ms, uplink/downlink 500, congestion on, 32 MB buffers, tunnel port 2053 |
-| 8 | Hysteria 2 | QUIC + TLS + Salamander finalmask. Same auth password on every hop. Needs Xray 26.3.27+ |
-| 9 | XHTTP/3 | XHTTP over HTTP/3 (BBR). Needs a domain and Xray 26.3.27+ |
-| 10–15 | Shadowsocks 2022 | Same hop, shown on the main menu: TCP, TLS, XHTTP, WebSocket, gRPC, KCP. Same choice and key on both servers. |
-
-Reality keys, UUID, ports, and forward port lists are generated or prompted during setup.
-
-## What gets installed
-
-- **Xray-core** from official release (architecture auto-detected)
-- **systemd** units: `xray-a`, `xray-b`, and optionally `xray-m`
-- Config under `/etc/xray/` (`a.json`, `b.json`, `m.json`)
-- Logs under `/var/log/xray/`
-- Optional **BBR** / TCP tuning when selected in the wizard
-- **ufw** rules for chosen ports when ufw is present
-
-Reference unit files are in `systemd/` for review; the installer writes live units under `/etc/systemd/system/`.
-
-## Repository layout
-
-```
-├── install              # Main installer (all logic)
-├── server.sh            # Launcher: fetch install from GitHub
-├── systemd/             # Reference unit files (a, b, m)
-└── scripts/
-    ├── apply_bbr_tcp_optimization.sh
-    ├── find_optimal_mtu.sh
-    ├── manage_ports.sh          # Add/list ports on Server A
-    ├── status.sh                # Service and config health
-    ├── troubleshoot.sh          # Common Xray issues
-    └── validate_and_fix_config.sh
-```
-
-## Helper scripts (on the server)
-
-Copy or run from a cloned repo (root required):
+Helper scripts, from a clone of this repo:
 
 ```bash
 sudo bash scripts/status.sh quick
 sudo bash scripts/troubleshoot.sh
 sudo bash scripts/manage_ports.sh list
-sudo bash scripts/apply_bbr_tcp_optimization.sh
 ```
+
+## If it does not start
+
+```bash
+sudo systemctl status xray-a
+sudo journalctl -u xray-a -n 50 --no-pager
+sudo xray run -test -config /etc/xray/a.json
+```
+
+Use `xray-b`, `xray-m`, `rtt-iran`, or `rtt-kharej` the same way. Garbled terminal output means the local `install` file is damaged. Download `server.sh` again.
 
 ## Requirements
 
-- Linux with **systemd**
-- **root** for install and service management
-- **bash**, **curl**, **jq** (installer installs missing tools where possible)
-- Open firewall ports you select during setup
-- For XHTTP/Reality with a domain: DNS pointing to the correct server
-
-The installer targets current Xray (26.11.9). Hop outbounds use the flat `settings` fields (`address`, `port`, `id` or `method`), which 26.11.9 accepts and the next release requires. Two core changes are written into the config so an updated binary still accepts the tunnel: port forwards to `127.0.0.1` include a freedom `finalRules` allow, and a VLESS hop with no TLS or REALITY (plain TCP, XHTTP, WebSocket, gRPC, KCP) gets an ML-KEM encryption pair from `xray vlessenc`. Paste the decryption or encryption line the installer prints onto the next server. Reality, Hysteria 2, XHTTP/3, and Shadowsocks hops stay as they are.
-
-## Troubleshooting
-
-1. Re-run via `server.sh` to ensure a fresh `install` from GitHub.
-2. `sudo systemctl status xray-a` (or `xray-b` / `xray-m`)
-3. `sudo journalctl -u xray-a -n 50 --no-pager`
-4. `sudo bash scripts/troubleshoot.sh`
-5. `sudo xray run -test -config /etc/xray/a.json`
-
-If you see garbled terminal output (`$'\E[?12'`, `\EP1+r...`), the local `install` file is corrupted — use `server.sh` or re-download from GitHub.
+Linux with systemd, root, bash, and curl. The installer adds what it can (`jq`, unzip, and for RTT multiport `iptables` and `lsof`). Open the ports you chose. For a domain transport, point DNS at the server that presents that name.
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
-
-## Persian documentation
-
-See [README_FA.md](README_FA.md).
+MIT. Persian guide: [README_FA.md](README_FA.md).

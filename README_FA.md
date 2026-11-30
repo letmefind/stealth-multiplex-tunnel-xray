@@ -1,30 +1,58 @@
-# تونل Stealth Multiplex (Xray)
+# تونل Stealth Multiplex
 
-نصب‌کنندهٔ تعاملی تونل **VLESS** با [Xray-core](https://github.com/XTLS/Xray-core): چند پورت روی **سرور A** (ورودی) و inbound متناظر روی **سرور B** (مقصد). در صورت نیاز، **سرور M** برای مسیر **A → M → B**.
+یک نصب‌کننده برای مسیر از سرور ورودی تا سرور خروجی. کلاینت به ورودی وصل می‌شود. خروجی هر پورت را به سرویس محلی روی `127.0.0.1` می‌رساند (مثلاً پنلی مثل XMPlus، یا هر برنامه‌ای که از قبل روی همان پورت گوش می‌دهد).
 
-## شروع سریع
+سه ابزار در یک منو:
 
-روی هر سرور (با root):
+| گزینه | ابزار | کی به کار می‌آید |
+|--------|------|------------------|
+| **1** | [Xray-core](https://github.com/XTLS/Xray-core) | هاپ رمزشده: Reality، XHTTP، Hysteria 2، Shadowsocks 2022 و بقیه |
+| **2** | [Easy-paqet](https://github.com/letmefind/Easy-paqet) | تونل Paqet. منو نصب‌کنندهٔ همان مخزن را دانلود و اجرا می‌کند |
+| **3** | [ReverseTlsTunnel](https://github.com/radkesvat/ReverseTlsTunnel) نسخه V7.1 | خروجی مستقیم در دسترس نیست. ایران گوش می‌دهد، خارج به ایران وصل می‌شود، و هر پورت کلاینت روی خارج باز می‌شود |
+
+## نصب
+
+روی هر سرور لینوکس، با root:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/letmefind/stealth-multiplex-tunnel-xray/main/server.sh -o server.sh
-chmod +x server.sh
+curl -fsSL -H "Cache-Control: no-cache" "https://raw.githubusercontent.com/letmefind/stealth-multiplex-tunnel-xray/main/server.sh?$(date +%s)" -o server.sh
 sudo bash server.sh
 ```
 
-`server.sh` آخرین `install` را از گیت‌هاب می‌گیرد و اجرا می‌کند (از فایل خراب محلی جلوگیری می‌کند).
+`server.sh` همیشه فایل `install` تازه را می‌گیرد. اگر `server.sh` قدیمی روی سرور مانده، قبل از نصب دوباره دانلودش کنید.
 
-منوی اول می‌تواند [Easy-paqet](https://github.com/letmefind/Easy-paqet) را هم شروع کند (گزینه **2** یا `sudo bash install paqet`). اسکریپت `paqet.sh` از همان مخزن دانلود و اجرا می‌شود.
+## تونل Xray
 
-گزینه **3** (`sudo bash install rtt`) تونل معکوس [ReverseTlsTunnel](https://github.com/radkesvat/ReverseTlsTunnel) نسخه V7.1 را نصب می‌کند. ایران گوش می‌دهد و خارج به ایران وصل می‌شود و ترافیک را به `127.0.0.1` می‌فرستد. SNI و رمز روی هر دو یکی است. یک پورت، یا مالتی‌پورت: پورت‌های سرویس خارج را وارد کنید (مثلاً `2053,8080,8443`). ایران فقط همان پورت‌ها را باز می‌کند. کمترین پورت، پورت کنترل ایران است و در پایان نصب ایران چاپ می‌شود. خارج باید همان شماره را بزند و `--toport:multiport` باشد. کلاینت روی پورت `8080` ایران به `127.0.0.1:8080` خارج می‌رسد. سرویس با `--connection-age:4800` دوباره راه می‌افتد و فایروال را خاموش نمی‌کند.
+**مستقیم.** اول **سرور B** (خروجی) را نصب کنید، بعد **سرور A** (ورودی). A به B وصل می‌شود. B هر پورت کلاینت را به `127.0.0.1` روی همان پورت می‌فرستد.
 
-یا:
+**میانی.** ترتیب نصب **B**، بعد **M**، بعد **A** است. مسیر A → M → B است. لینک A→M و لینک M→B هر کدام UUID جدا دارند. روی A مقدارهایی را بگذارید که نصب M چاپ کرده است.
 
-```bash
-sudo bash install
-```
+پایان هر نصب، آدرسی را چاپ می‌کند که مرحلهٔ بعد لازم دارد:
 
-نمونهٔ خط فرمان:
+- سرور B آدرس **Server B IP** را برای A (یا برای M) چاپ می‌کند
+- سرور M آدرس **Server M IP** را برای A چاپ می‌کند
+- سرور A آدرس **Server A IP** را برای کلاینت چاپ می‌کند
+
+این خلاصه را فقط به سرور بعدی ببرید. در چت عمومی، تیکت، یا اسکرین‌شات نگذارید.
+
+همان transport را روی همهٔ hopها انتخاب کنید:
+
+| # | Transport |
+|---|-----------|
+| 1 | XHTTP + Reality |
+| 2 | XHTTP |
+| 3 | TCP |
+| 4 | TCP + Reality |
+| 5 | WebSocket |
+| 6 | gRPC |
+| 7 | KCP (UDP، پورت تونل 2053) |
+| 8 | Hysteria 2 |
+| 9 | XHTTP/3 (نیاز به دامنه) |
+| 10–15 | Shadowsocks 2022 روی TCP، TLS، XHTTP، WebSocket، gRPC یا KCP |
+
+Reality، Hysteria 2، XHTTP/3 و Shadowsocks خودشان محافظت دارند. هاپ سادهٔ VLESS (TCP، XHTTP، WebSocket، gRPC، KCP) یک خط رمز از `xray vlessenc` می‌گیرد. مقدار decryption یا encryption چاپ‌شده را روی سرور بعدی وارد کنید.
+
+نصب‌کننده با Xray فعلی (26.11.9) نوشته شده است. فوروارد پورت شامل اجازهٔ freedom برای `127.0.0.1` است، چون این نسخه آن را لازم دارد.
 
 ```bash
 sudo bash install xray b
@@ -33,69 +61,52 @@ sudo bash install xray m
 sudo bash install xray a
 ```
 
-## توپولوژی
+## تونل Reverse TLS
 
-| حالت | مسیر | ترتیب نصب |
-|------|------|-----------|
-| **مستقیم** (پیش‌فرض) | A → B | اول B، بعد A |
-| **رله میانی** | A → M → B | B → M → A |
+اول ایران را نصب کنید، بعد خارج. SNI و رمز روی هر دو یکی است. ایران این‌ها را چاپ می‌کند:
 
-پروتکل و transport روی همهٔ hopها یکسان باشد.
+- **Iran server IP** — این را روی خارج وارد کنید
+- **Iran control port** — پورتی که خارج با آن به ایران وصل می‌شود
 
-**UUID (دو پای جدا — نباید یکی باشند):**
+**یک پورت.** ایران روی یک پورت گوش می‌دهد. خارج تونل را به یک پورت محلی می‌فرستد.
 
-| پای | تولید | باید برابر باشد |
-|-----|--------|------------------|
-| **M → B** | نصب سرور B | UUID نصب B = outbound سرور M |
-| **A → M** | نصب سرور M | UUID نصب M = outbound سرور A |
+**چند پورت.** پورت‌هایی که روی خارج از قبل باز هستند را وارد کنید، مثلاً `2053,8080,8443`. ایران فقط همان پورت‌ها را باز می‌کند. کمترین شماره، پورت کنترل است. کلاینتی که به ایران روی `8080` وصل شود به `127.0.0.1:8080` روی خارج می‌رسد. روی هر دو سرور حالت چند پورت را انتخاب کنید.
 
-روی **سرور A** (حالت middle) UUID و کلید عمومی Reality را از خروجی **نصب M** وارد کنید — UUID مربوط به B را وارد نکنید.
+سرویس بعد از خطا دوباره بالا می‌آید، اتصال را هر ۴۸۰۰ ثانیه تازه می‌کند، و فایروال را خاموش نمی‌کند. پورت SSH یعنی ۲۲ در فهرست گوش دادن نیست.
 
-## پروتکل‌های transport
+## بعد از نصب
 
-| # | پروتکل |
-|---|--------|
-| 1 | XHTTP + Reality |
-| 2 | XHTTP |
-| 3 | TCP خام |
-| 4 | TCP + Reality |
-| 5 | WebSocket |
-| 6 | gRPC |
-| 7 | KCP (mKCP) — پیش‌فرض: MTU 1350، TTI 20ms، uplink/downlink 500، congestion روشن، بافر 32MB، پورت تونل 2053 |
-| 8 | Hysteria 2 — QUIC + TLS + Salamander. همان رمز روی همه hopها. Xray 26.3.27+ |
-| 9 | XHTTP/3 — XHTTP روی HTTP/3. نیاز به دامنه و Xray 26.3.27+ |
-| 10–15 | Shadowsocks 2022 — روی همان منو: TCP، TLS، XHTTP، WebSocket، gRPC، KCP. همان انتخاب و کلید روی هر دو سرور |
+| مسیر | دسترسی |
+|------|--------|
+| `/etc/xray/a.json` و `b.json` و `m.json` | `600`، فقط root |
+| `/etc/rtt/rtt.env` | `600`، فقط root. رمز RTT و IP ایران اینجاست |
+| `/var/log/xray/` | `700`، فقط root |
+| سرویس‌ها | `xray-a`، `xray-b`، `xray-m`، `rtt-iran`، `rtt-kharej` |
 
-## مسیرها و سرویس‌ها
+رمز RTT داخل فایل systemd نوشته نمی‌شود. تا وقتی برنامه در حال اجراست، root آن را در فهرست فرایندها می‌بیند، چون خود برنامه رمز را به‌صورت آرگومان می‌گیرد.
 
-- پیکربندی: `/etc/xray/` (`a.json`, `b.json`, `m.json`)
-- سرویس‌ها: `xray-a`, `xray-b`, `xray-m`
-- لاگ: `/var/log/xray/`
-
-نصب‌کننده با Xray فعلی (26.11.9) سازگار است. خروجی hop به شکل تخت (`address`، `port`، `id` یا `method`) نوشته می‌شود، که همین نسخه می‌پذیرد و نسخه بعد لازم دارد. فوروارد به `127.0.0.1` با قانون `finalRules` آزاد می‌شود، و hop بدون TLS یا REALITY (TCP خام، XHTTP، WebSocket، gRPC، KCP) کلید رمزنگاری VLESS می‌گیرد. خط decryption یا encryption که چاپ می‌شود را روی سرور بعدی وارد کنید. Reality، Hysteria 2، XHTTP/3 و Shadowsocks مثل قبل می‌مانند.
-
-## اسکریپت‌های کمکی
+اسکریپت‌های کمکی، از کلون همین مخزن:
 
 ```bash
 sudo bash scripts/status.sh quick
 sudo bash scripts/troubleshoot.sh
 sudo bash scripts/manage_ports.sh list
-sudo bash scripts/apply_bbr_tcp_optimization.sh
 ```
 
-## عیب‌یابی
+## اگر بالا نیامد
 
-1. نصب مجدد با `server.sh`
-2. `systemctl status xray-a` (یا b / m)
-3. `journalctl -u xray-a -n 50`
-4. `scripts/troubleshoot.sh`
+```bash
+sudo systemctl status xray-a
+sudo journalctl -u xray-a -n 50 --no-pager
+sudo xray run -test -config /etc/xray/a.json
+```
 
-اگر خروجی ترمینال کاراکترهای عجیب (`\E[?12` و مشابه) داشت، فایل محلی `install` خراب است — از `server.sh` استفاده کنید.
+برای `xray-b`، `xray-m`، `rtt-iran` یا `rtt-kharej` همین کار را بکنید. خروجی به‌هم‌ریختهٔ ترمینال یعنی فایل محلی `install` خراب است. `server.sh` را دوباره دانلود کنید.
 
-## مستندات انگلیسی
+## نیازها
 
-[README.md](README.md)
+لینوکس با systemd، root، bash و curl. نصب‌کننده در حد امکان ابزارهای لازم را اضافه می‌کند (`jq`، unzip، و برای چند پورت RTT بسته‌های `iptables` و `lsof`). پورت‌هایی که انتخاب کردید را باز بگذارید. برای transport دامنه‌ای، DNS را به سروری بدهید که آن نام را نشان می‌دهد.
 
 ## مجوز
 
-MIT — [LICENSE](LICENSE)
+MIT. راهنمای انگلیسی: [README.md](README.md).
