@@ -93,6 +93,12 @@ run_paqet() {
     exec bash "$script"
 }
 
+this_public_ip() {
+    curl -4 -fsS --max-time 5 https://ifconfig.me 2>/dev/null \
+        || curl -4 -fsS --max-time 5 https://api.ipify.org 2>/dev/null \
+        || hostname -I 2>/dev/null | awk '{print $1}'
+}
+
 install_rtt() {
     local arch url tmp
     case "$(uname -m)" in
@@ -243,12 +249,21 @@ EOF
         print_error "$unit failed to start"
         journalctl -u "$unit" -n 20 --no-pager || true
     fi
+    if [ "$rtt_side" != "2" ]; then
+        rtt_public_ip="$(this_public_ip)"
+        echo "iran_ip=$rtt_public_ip" >> /etc/rtt/rtt.env
+    fi
     print_section "Reverse TLS Tunnel"
     print_config_item "SNI" "$rtt_sni"
     print_config_item "Password" "$rtt_password"
     print_config_item "Iran control port" "$rtt_control"
+    if [ "$rtt_side" != "2" ]; then
+        print_config_item "Iran server IP" "$rtt_public_ip"
+        print_warning "On Kharej, Iran IP is ${rtt_public_ip} and Iran control port is ${rtt_control}."
+    else
+        print_warning "Iran control port is ${rtt_control}. It must match the number printed on the Iran server."
+    fi
     print_config_item "Saved" "/etc/rtt/rtt.env"
-    print_warning "Iran control port is ${rtt_control}. Enter this same number on the other server."
     print_info "Use this same SNI and password on the other server."
     if [ "$rtt_mode" = "2" ] && [ "$rtt_side" != "2" ]; then
         print_info "Kharej ports: ${rtt_list}. Choose multiport there and set Iran control port to ${rtt_control}."
@@ -2571,6 +2586,8 @@ EOF
     echo
     print_info "Configuration saved to: /etc/xray/a.json"
     print_info "Service: xray-a.service"
+    echo -e "${GRAY}${BOX_SIDE}${NC} ${WHITE}Server A IP:${NC} ${CYAN}$(this_public_ip)${NC}"
+    print_info "Clients connect to this IP."
     print_info "Logs location: /var/log/xray/"
     echo
     if [ "$USE_SHADOWSOCKS" = true ]; then
@@ -3229,7 +3246,8 @@ EOF
     print_success "Server M installation completed!"
     echo
     print_warning "IMPORTANT: Save for Server A installation:"
-    echo -e "${GRAY}${BOX_SIDE}${NC} ${WHITE}Server M IP:${NC} ${CYAN}$(curl -s ifconfig.me 2>/dev/null || hostname -I | awk '{print $1}')${NC}"
+    echo -e "${GRAY}${BOX_SIDE}${NC} ${WHITE}Server M IP:${NC} ${CYAN}$(this_public_ip)${NC}"
+    print_info "Enter this IP as Server M when installing Server A."
     echo -e "${GRAY}${BOX_SIDE}${NC} ${WHITE}M tunnel port:${NC} ${CYAN}${TUNNEL_PORT}${NC}"
     echo -e "${GRAY}${BOX_SIDE}${NC} ${WHITE}UUID:${NC} ${CYAN}${UUID}${NC}"
     if vless_plain && [ -n "$VLESS_ENCRYPTION" ]; then
@@ -4049,6 +4067,13 @@ EOF
     echo
     print_info "Configuration files:"
     echo -e "${GRAY}${BOX_SIDE}${NC} ${WHITE}Xray config:${NC} /etc/xray/b.json"
+    if [ "$TUNNEL_TOPOLOGY" = "middle" ]; then
+        echo -e "${GRAY}${BOX_SIDE}${NC} ${WHITE}Server B IP:${NC} ${CYAN}$(this_public_ip)${NC}"
+        print_info "Enter this IP as Server B when installing Server M."
+    else
+        echo -e "${GRAY}${BOX_SIDE}${NC} ${WHITE}Server B IP:${NC} ${CYAN}$(this_public_ip)${NC}"
+        print_info "Enter this IP as Server B when installing Server A."
+    fi
     echo -e "${GRAY}${BOX_SIDE}${NC} ${WHITE}Logs location:${NC} /var/log/xray/"
     echo
     print_success "Tunnel is now active!"
