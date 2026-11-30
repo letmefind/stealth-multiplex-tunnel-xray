@@ -1,5 +1,7 @@
 # Stealth Multiplex Tunnel
 
+**فارسی:** [README_FA.md](README_FA.md)
+
 One installer for the path from an entry server to an exit server. Clients connect to the entry. The exit delivers each port to a local service on `127.0.0.1` (a panel such as XMPlus, or anything else already listening there).
 
 Three tools, one menu:
@@ -109,4 +111,4 @@ Linux with systemd, root, bash, and curl. The installer adds what it can (`jq`, 
 
 ## License
 
-MIT. Persian guide: [README_FA.md](README_FA.md).
+MIT.
