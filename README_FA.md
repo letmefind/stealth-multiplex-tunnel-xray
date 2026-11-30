@@ -16,7 +16,7 @@ sudo bash server.sh
 
 منوی اول می‌تواند [Easy-paqet](https://github.com/letmefind/Easy-paqet) را هم شروع کند (گزینه **2** یا `sudo bash install paqet`). اسکریپت `paqet.sh` از همان مخزن دانلود و اجرا می‌شود.
 
-گزینه **3** (`sudo bash install rtt`) تونل معکوس [ReverseTlsTunnel](https://github.com/radkesvat/ReverseTlsTunnel) نسخه V7.1 را نصب می‌کند. ایران گوش می‌دهد، خارج به ایران وصل می‌شود. SNI و رمز روی هر دو یکی است. سرویس با `--connection-age:4800` دوباره راه می‌افتد و فایروال را خاموش نمی‌کند.
+گزینه **3** (`sudo bash install rtt`) تونل معکوس [ReverseTlsTunnel](https://github.com/radkesvat/ReverseTlsTunnel) نسخه V7.1 را نصب می‌کند. ایران گوش می‌دهد و خارج به ایران وصل می‌شود و ترافیک را به `127.0.0.1` می‌فرستد. SNI و رمز روی هر دو یکی است. یک پورت، یا مالتی‌پورت: پورتی که کلاینت روی ایران می‌زند همان پورت روی خارج باز می‌شود (`--lport:443-2053` روی ایران و `--toport:multiport` روی خارج). بازه از ۲۳ شروع می‌شود تا SSH روی ۲۲ آزاد بماند. سرویس با `--connection-age:4800` دوباره راه می‌افتد و فایروال را خاموش نمی‌کند.
 
 یا:
 
